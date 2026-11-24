@@ -1,5 +1,6 @@
 import {
   createBottomTabNavigator,
+  type BottomTabHeaderProps,
   type BottomTabNavigationOptions,
 } from '@react-navigation/bottom-tabs';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
@@ -9,6 +10,7 @@ import HomeScreen from '../screens/home';
 import PlansScreen from '../screens/plans';
 import ProfileScreen from '../screens/profile';
 import { colors } from '../theme';
+import Header from './header';
 
 const theme = {
   ...DefaultTheme,
@@ -34,12 +36,32 @@ type TabName = keyof typeof tabIcons;
 
 const Tab = createBottomTabNavigator<Record<TabName, undefined>>();
 
+function renderHeader({ route, navigation }: BottomTabHeaderProps) {
+  if (route.name === 'Plans') {
+    return (
+      <Header
+        points={0}
+        title="Buy Coins"
+        onBack={() => {
+          if (navigation.canGoBack()) {
+            navigation.goBack();
+          } else {
+            navigation.navigate('Home');
+          }
+        }}
+      />
+    );
+  }
+
+  return <Header points={0} />;
+}
+
 const getTabOptions = ({
   route,
 }: {
   route: { name: TabName };
 }): BottomTabNavigationOptions => ({
-  headerShown: false,
+  header: renderHeader,
   tabBarActiveTintColor: colors.red,
   tabBarInactiveTintColor: colors.muted,
   tabBarIcon: ({ color, size }) => (
@@ -59,7 +81,11 @@ const getTabOptions = ({
 export default function BottomTabs() {
   return (
     <NavigationContainer theme={theme}>
-      <Tab.Navigator initialRouteName="Home" screenOptions={getTabOptions}>
+      <Tab.Navigator
+        initialRouteName="Home"
+        backBehavior="history"
+        screenOptions={getTabOptions}
+      >
         <Tab.Screen name="Home" component={HomeScreen} />
         <Tab.Screen name="Plans" component={PlansScreen} />
         <Tab.Screen name="Profile" component={ProfileScreen} />
