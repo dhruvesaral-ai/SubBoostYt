@@ -1,15 +1,15 @@
-import { StatusBar, useColorScheme } from 'react-native';
+import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import HomeScreen from './src/screens/home';
+import BottomTabs from './src/components/bottom-tabs';
+import Header from './src/components/header';
 
 export default function App() {
-  const isDarkMode = useColorScheme() === 'dark';
-
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-      <HomeScreen />
+      <StatusBar barStyle="dark-content" />
+      <Header points={0} />
+      <BottomTabs />
     </SafeAreaProvider>
   );
 }

@@ -74,3 +74,43 @@ export async function getConnectedYouTubeChannel(
   }
   return channel;
 }
+
+export async function subscribeToYouTubeChannel(
+  channelId: string,
+  accessToken: string,
+): Promise<'subscribed' | 'expired'> {
+  const response = await fetch(
+    'https://www.googleapis.com/youtube/v3/subscriptions?part=snippet',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        snippet: { resourceId: { kind: 'youtube#channel', channelId } },
+      }),
+    },
+  );
+
+  if (response.ok) {
+    return 'subscribed';
+  }
+  if (response.status === 401) {
+    return 'expired';
+  }
+
+  const result = await response.json().catch(() => null);
+  if (
+    result?.error?.errors?.some(
+      (entry: { reason?: string }) => entry.reason === 'subscriptionDuplicate',
+    )
+  ) {
+    return 'subscribed';
+  }
+
+  throw new Error(
+    result?.error?.message ??
+      `Could not subscribe to this channel (HTTP ${response.status}).`,
+  );
+}
