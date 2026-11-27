@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import CampaignFeed from '../components/campaign-feed';
 import {
   getConnectedYouTubeChannel,
   searchYouTubeChannels,
@@ -223,6 +224,7 @@ export default function HomeScreen() {
       <FlatList
         contentContainerStyle={styles.list}
         data={channels}
+        ListHeaderComponent={CampaignFeed}
         keyboardShouldPersistTaps="handled"
         keyExtractor={channel => channel.id}
         onRefresh={request ? refresh : undefined}

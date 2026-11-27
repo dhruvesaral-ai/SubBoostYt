@@ -6,6 +6,7 @@ import {
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import Svg, { Path } from 'react-native-svg';
 
+import { CampaignProvider, useCampaigns } from '../campaigns';
 import HomeScreen from '../screens/home';
 import PlansScreen from '../screens/plans';
 import ProfileScreen from '../screens/profile';
@@ -34,13 +35,17 @@ const tabIcons = {
 
 type TabName = keyof typeof tabIcons;
 
-const Tab = createBottomTabNavigator<Record<TabName, undefined>>();
+export type TabParamList = Record<TabName, undefined>;
 
-function renderHeader({ route, navigation }: BottomTabHeaderProps) {
+const Tab = createBottomTabNavigator<TabParamList>();
+
+function TabHeader({ route, navigation }: BottomTabHeaderProps) {
+  const { campaigns } = useCampaigns();
+  const points = campaigns.filter(campaign => campaign.claimed).length * 2;
   if (route.name === 'Plans') {
     return (
       <Header
-        points={0}
+        points={points}
         title="Buy Coins"
         onBack={() => {
           if (navigation.canGoBack()) {
@@ -53,7 +58,7 @@ function renderHeader({ route, navigation }: BottomTabHeaderProps) {
     );
   }
 
-  return <Header points={0} />;
+  return <Header points={points} />;
 }
 
 const getTabOptions = ({
@@ -61,7 +66,7 @@ const getTabOptions = ({
 }: {
   route: { name: TabName };
 }): BottomTabNavigationOptions => ({
-  header: renderHeader,
+  header: props => <TabHeader {...props} />,
   tabBarActiveTintColor: colors.red,
   tabBarInactiveTintColor: colors.muted,
   tabBarIcon: ({ color, size }) => (
@@ -80,16 +85,18 @@ const getTabOptions = ({
 
 export default function BottomTabs() {
   return (
-    <NavigationContainer theme={theme}>
-      <Tab.Navigator
-        initialRouteName="Home"
-        backBehavior="history"
-        screenOptions={getTabOptions}
-      >
-        <Tab.Screen name="Home" component={HomeScreen} />
-        <Tab.Screen name="Plans" component={PlansScreen} />
-        <Tab.Screen name="Profile" component={ProfileScreen} />
-      </Tab.Navigator>
-    </NavigationContainer>
+    <CampaignProvider>
+      <NavigationContainer theme={theme}>
+        <Tab.Navigator
+          initialRouteName="Home"
+          backBehavior="history"
+          screenOptions={getTabOptions}
+        >
+          <Tab.Screen name="Home" component={HomeScreen} />
+          <Tab.Screen name="Plans" component={PlansScreen} />
+          <Tab.Screen name="Profile" component={ProfileScreen} />
+        </Tab.Navigator>
+      </NavigationContainer>
+    </CampaignProvider>
   );
 }
