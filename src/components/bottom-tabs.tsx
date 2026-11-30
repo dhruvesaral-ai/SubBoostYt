@@ -1,6 +1,5 @@
 import {
   createBottomTabNavigator,
-  type BottomTabHeaderProps,
   type BottomTabNavigationOptions,
 } from '@react-navigation/bottom-tabs';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
@@ -8,7 +7,9 @@ import Svg, { Path } from 'react-native-svg';
 
 import { CampaignProvider, useCampaigns } from '../campaigns';
 import HomeScreen from '../screens/home';
-import PlansScreen from '../screens/plans';
+import CampaignsScreen from '../screens/campaigns';
+import CreateScreen from '../screens/create';
+import WalletScreen from '../screens/wallet';
 import ProfileScreen from '../screens/profile';
 import { colors } from '../theme';
 import Header from './header';
@@ -28,7 +29,9 @@ const theme = {
 
 const tabIcons = {
   Home: 'M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z',
-  Plans: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7',
+  Campaigns: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7',
+  Create: 'M12 5v14M5 12h14',
+  Wallet: 'M3 6h17v13H3z M3 6l13-3v3 M20 10h-6v5h6',
   Profile:
     'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2z',
 };
@@ -39,25 +42,9 @@ export type TabParamList = Record<TabName, undefined>;
 
 const Tab = createBottomTabNavigator<TabParamList>();
 
-function TabHeader({ route, navigation }: BottomTabHeaderProps) {
+function TabHeader() {
   const { campaigns } = useCampaigns();
   const points = campaigns.filter(campaign => campaign.claimed).length * 2;
-  if (route.name === 'Plans') {
-    return (
-      <Header
-        points={points}
-        title="Buy Coins"
-        onBack={() => {
-          if (navigation.canGoBack()) {
-            navigation.goBack();
-          } else {
-            navigation.navigate('Home');
-          }
-        }}
-      />
-    );
-  }
-
   return <Header points={points} />;
 }
 
@@ -66,7 +53,7 @@ const getTabOptions = ({
 }: {
   route: { name: TabName };
 }): BottomTabNavigationOptions => ({
-  header: props => <TabHeader {...props} />,
+  header: () => <TabHeader />,
   tabBarActiveTintColor: colors.red,
   tabBarInactiveTintColor: colors.muted,
   tabBarIcon: ({ color, size }) => (
@@ -93,7 +80,9 @@ export default function BottomTabs() {
           screenOptions={getTabOptions}
         >
           <Tab.Screen name="Home" component={HomeScreen} />
-          <Tab.Screen name="Plans" component={PlansScreen} />
+          <Tab.Screen name="Campaigns" component={CampaignsScreen} />
+          <Tab.Screen name="Create" component={CreateScreen} />
+          <Tab.Screen name="Wallet" component={WalletScreen} />
           <Tab.Screen name="Profile" component={ProfileScreen} />
         </Tab.Navigator>
       </NavigationContainer>

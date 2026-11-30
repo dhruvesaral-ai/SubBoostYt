@@ -1,9 +1,18 @@
 import { useIsFocused } from '@react-navigation/native';
+import { useState } from 'react';
 import { Button, StyleSheet, Text, View } from 'react-native';
 import { useYouTubePlayer, YoutubeView } from 'react-native-youtube-bridge';
 
-import { useCampaigns } from '../campaigns';
-import { colors } from '../theme';
+import { useCampaigns, type Campaign } from '../campaigns';
+import { colors, screenStyles } from '../theme';
+
+function shuffledIds(ids: string[]) {
+  for (let index = ids.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [ids[index], ids[other]] = [ids[other], ids[index]];
+  }
+  return ids;
+}
 
 function ShortPlayer({ videoId }: { videoId: string }) {
   const player = useYouTubePlayer(videoId);
@@ -11,43 +20,67 @@ function ShortPlayer({ videoId }: { videoId: string }) {
 }
 
 export default function CampaignFeed() {
-  const { campaigns, storageError, claimPoints } = useCampaigns();
-  const focused = useIsFocused();
+  const { campaigns, ready, storageError } = useCampaigns();
+  const active = campaigns.filter(
+    campaign => (campaign.status ?? 'active') === 'active',
+  );
+  if (storageError) {
+    return (
+      <Text accessibilityRole="alert" style={screenStyles.error}>
+        Campaign storage is unavailable.
+      </Text>
+    );
+  }
+  if (!ready || active.length === 0) {
+    return (
+      <Text style={screenStyles.body}>
+        {ready ? 'No active Shorts to discover yet.' : 'Loading Shorts…'}
+      </Text>
+    );
+  }
+  const key = active.map(campaign => campaign.videoId).join(',');
+  return <ActiveFeed key={key} campaigns={active} />;
+}
 
-  if (!storageError && campaigns.length === 0) return null;
+function ActiveFeed({ campaigns }: { campaigns: Campaign[] }) {
+  const { claimPoints } = useCampaigns();
+  const ids = campaigns.map(campaign => campaign.videoId);
+  const byId = new Map(campaigns.map(campaign => [campaign.videoId, campaign]));
+  const focused = useIsFocused();
+  const [order, setOrder] = useState(() => shuffledIds([...ids]));
 
   return (
     <View style={styles.feed}>
-      <Text accessibilityRole="header" style={styles.heading}>
-        Campaigns
-      </Text>
-      {storageError && (
-        <Text accessibilityRole="alert" style={styles.error}>
-          Campaign storage is unavailable.
-        </Text>
-      )}
-      {campaigns.map(campaign => (
-        <View key={campaign.videoId} style={styles.campaign}>
-          <Text style={styles.goal}>
-            Subscriber goal: {campaign.subscriberGoal}
-          </Text>
-          {focused && <ShortPlayer videoId={campaign.videoId} />}
-          <Button
-            color={colors.red}
-            title={campaign.claimed ? '2 points added' : 'Increase 2 points'}
-            disabled={campaign.claimed}
-            onPress={() => claimPoints(campaign.videoId)}
-          />
-        </View>
-      ))}
+      <Button
+        title="Shuffle Shorts"
+        color={colors.red}
+        onPress={() => setOrder(shuffledIds([...ids]))}
+      />
+      {order
+        .map(id => byId.get(id))
+        .filter(campaign => campaign !== undefined)
+        .map(campaign => (
+          <View key={campaign.videoId} style={styles.campaign}>
+            <Text style={styles.goal}>
+              Subscriber goal: {campaign.subscriberGoal}
+            </Text>
+            {focused && <ShortPlayer videoId={campaign.videoId} />}
+            <Button
+              color={colors.red}
+              title={
+                campaign.claimed ? '2 preview points added' : 'Preview 2 points'
+              }
+              disabled={campaign.claimed}
+              onPress={() => claimPoints(campaign.videoId)}
+            />
+          </View>
+        ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   feed: { gap: 16, marginBottom: 20 },
-  heading: { color: colors.text, fontSize: 22, fontWeight: '700' },
   campaign: { gap: 10 },
   goal: { color: colors.text, fontSize: 16 },
-  error: { color: colors.red },
 });

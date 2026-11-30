@@ -1,157 +1,280 @@
-import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import { useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
+  AppState,
   Button,
-  Pressable,
+  Linking,
+  Platform,
   ScrollView,
-  StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
-
 import {
-  coinsPerSubscriber,
-  getShortId,
-  subscriberOptions,
-  useCampaigns,
-} from '../campaigns';
-import type { TabParamList } from '../components/bottom-tabs';
-import { colors } from '../theme';
+  ApiError,
+  apiRequest,
+  googleIosClientId,
+  googleWebClientId,
+  type Session,
+  type YouTubeConnection,
+} from '../services/api';
+import { colors, screenStyles } from '../theme';
 
-export default function ProfileScreen({
-  navigation,
-}: BottomTabScreenProps<TabParamList, 'Profile'>) {
-  const { campaigns, ready, storageError, addCampaign } = useCampaigns();
-  const [url, setUrl] = useState('');
-  const [goal, setGoal] = useState(subscriberOptions[0]);
-  const [expanded, setExpanded] = useState(false);
+export default function ProfileScreen() {
+  const [session, setSession] = useState<Session>();
+  const [connections, setConnections] = useState<YouTubeConnection[]>();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const refreshVersion = useRef(0);
 
-  function submit() {
-    const videoId = getShortId(url);
-    if (!videoId) {
-      setError('Enter a link to a YouTube Short.');
-      return;
+  const refresh = useCallback(async () => {
+    if (!session) return;
+    const version = ++refreshVersion.current;
+    try {
+      const result = await apiRequest<{ connections: YouTubeConnection[] }>(
+        '/youtube/connections',
+        {
+          token: session.token,
+        },
+      );
+      if (version === refreshVersion.current)
+        setConnections(result.connections);
+    } catch (cause) {
+      if (version !== refreshVersion.current) return;
+      if (cause instanceof ApiError && cause.status === 401) {
+        setSession(undefined);
+        setConnections(undefined);
+      }
+      setError(
+        cause instanceof ApiError
+          ? cause.message
+          : 'Could not load linked channels.',
+      );
     }
-    if (campaigns.some(campaign => campaign.videoId === videoId)) {
-      setError('This Short is already in your campaigns.');
-      return;
-    }
+  }, [session]);
 
-    addCampaign(videoId, goal);
-    setUrl('');
-    setExpanded(false);
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+      const subscription = AppState.addEventListener('change', state => {
+        if (state === 'active') refresh();
+      });
+      return () => subscription.remove();
+    }, [refresh]),
+  );
+
+  useEffect(() => {
+    if (!session) setNotice('');
+  }, [session]);
+
+  async function run(action: () => Promise<void>, fallback: string) {
+    setBusy(true);
     setError('');
-    navigation.navigate('Home');
+    setNotice('');
+    try {
+      await action();
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401 && session) {
+        refreshVersion.current++;
+        setSession(undefined);
+        setConnections(undefined);
+      }
+      setError(cause instanceof ApiError ? cause.message : fallback);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function signIn() {
+    if (!googleWebClientId || (Platform.OS === 'ios' && !googleIosClientId)) {
+      setError('Google sign-in needs to be configured for this build.');
+      return;
+    }
+    run(async () => {
+      const { GoogleSignin, isSuccessResponse } = await import(
+        '@react-native-google-signin/google-signin'
+      );
+      GoogleSignin.configure({
+        webClientId: googleWebClientId,
+        iosClientId: googleIosClientId || undefined,
+      });
+      if (Platform.OS === 'android') await GoogleSignin.hasPlayServices();
+      const result = await GoogleSignin.signIn();
+      if (!isSuccessResponse(result)) return;
+      const { idToken } = result.data;
+      if (!idToken) throw new Error('Missing Google ID token');
+      setSession(
+        await apiRequest<Session>('/auth/google', {
+          method: 'POST',
+          body: { idToken },
+        }),
+      );
+    }, 'Google sign-in failed. Please try again.');
+  }
+
+  function connectYouTube(token: string) {
+    run(async () => {
+      const { authorizationUrl } = await apiRequest<{
+        authorizationUrl: string;
+      }>('/youtube/connect', {
+        method: 'POST',
+        token,
+      });
+      await Linking.openURL(authorizationUrl);
+      setNotice(
+        'After authorizing in your browser, return here to see your channel.',
+      );
+    }, 'Could not open YouTube authorization.');
   }
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.rate}>
-        <Text style={styles.label}>1 subscriber</Text>
-        <Text style={styles.amount}>{coinsPerSubscriber} coins</Text>
+    <ScrollView contentContainerStyle={screenStyles.content}>
+      <Text accessibilityRole="header" style={screenStyles.title}>
+        Profile
+      </Text>
+      <View style={screenStyles.panel}>
+        <Text accessibilityRole="header" style={screenStyles.subtitle}>
+          Google account
+        </Text>
+        {session ? (
+          <Text style={screenStyles.body}>
+            {session.user.displayName ?? session.user.email ?? 'Signed in'}
+          </Text>
+        ) : (
+          <>
+            <Text style={screenStyles.body}>
+              Sign in to link a YouTube channel.
+            </Text>
+            <Button
+              title="Sign in with Google"
+              color={colors.red}
+              disabled={busy}
+              onPress={signIn}
+            />
+          </>
+        )}
       </View>
 
-      <Text accessibilityRole="header" style={styles.heading}>
-        Add campaign
-      </Text>
-      <Text style={styles.label}>YouTube Shorts URL</Text>
-      <TextInput
-        accessibilityLabel="YouTube Shorts URL"
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        placeholder="https://www.youtube.com/shorts/…"
-        placeholderTextColor={colors.muted}
-        style={styles.field}
-        value={url}
-        onChangeText={value => {
-          setUrl(value);
-          setError('');
-        }}
-      />
-      <Text style={styles.label}>Subscriber goal</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Subscriber goal, ${goal} subscribers`}
-        accessibilityState={{ expanded }}
-        onPress={() => setExpanded(current => !current)}
-        style={[styles.field, styles.rate]}
-      >
-        <Text style={styles.label}>{goal} subscribers</Text>
-        <Text style={styles.amount}>{expanded ? '▴' : '▾'}</Text>
-      </Pressable>
-      {expanded &&
-        subscriberOptions.map(option => (
-          <Pressable
-            key={option}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: goal === option }}
-            onPress={() => {
-              setGoal(option);
-              setExpanded(false);
-            }}
-            style={styles.field}
-          >
-            <Text style={goal === option ? styles.amount : styles.label}>
-              {option} subscribers
-            </Text>
-          </Pressable>
-        ))}
-      <Text style={styles.label}>
-        Estimated cost: {goal * coinsPerSubscriber} coins
-      </Text>
-      {!!error && (
-        <Text accessibilityRole="alert" style={styles.amount}>
+      <View style={screenStyles.panel}>
+        <Text accessibilityRole="header" style={screenStyles.subtitle}>
+          YouTube channels
+        </Text>
+        {session && connections?.length === 0 && (
+          <Text style={screenStyles.body}>No linked channels yet.</Text>
+        )}
+        {session && !connections && !error && (
+          <Text style={screenStyles.body}>Loading linked channels…</Text>
+        )}
+        {session &&
+          connections?.map(channel => (
+            <View key={channel.id}>
+              <Text style={screenStyles.body}>{channel.channelTitle}</Text>
+              <Button
+                accessibilityLabel={`Disconnect ${channel.channelTitle}`}
+                title="Disconnect"
+                color={colors.red}
+                disabled={busy}
+                onPress={() =>
+                  Alert.alert('Disconnect channel?', channel.channelTitle, [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Disconnect',
+                      style: 'destructive',
+                      onPress: () =>
+                        run(async () => {
+                          await apiRequest(
+                            '/youtube/connections/' +
+                              encodeURIComponent(channel.id),
+                            {
+                              method: 'DELETE',
+                              token: session.token,
+                            },
+                          );
+                          await refresh();
+                        }, 'Could not disconnect the channel.'),
+                    },
+                  ])
+                }
+              />
+            </View>
+          ))}
+        {session ? (
+          <>
+            <Button
+              title="Connect YouTube"
+              color={colors.red}
+              disabled={busy}
+              onPress={() => connectYouTube(session.token)}
+            />
+            <Button
+              title="Refresh channels"
+              color={colors.red}
+              disabled={busy}
+              onPress={() => {
+                run(refresh, 'Could not refresh channels.');
+              }}
+            />
+          </>
+        ) : (
+          <Text style={screenStyles.body}>
+            Your linked channels will appear here after you sign in.
+          </Text>
+        )}
+      </View>
+
+      {notice ? (
+        <Text accessibilityLiveRegion="polite" style={screenStyles.body}>
+          {notice}
+        </Text>
+      ) : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={screenStyles.error}>
           {error}
         </Text>
-      )}
-      {storageError && (
-        <Text accessibilityRole="alert" style={styles.amount}>
-          Campaign storage is unavailable.
+      ) : null}
+
+      <View style={screenStyles.panel}>
+        <Text accessibilityRole="header" style={screenStyles.subtitle}>
+          Settings
         </Text>
-      )}
-      <Button
-        title="Add campaign"
-        color={colors.red}
-        disabled={!ready}
-        onPress={submit}
-      />
+        {session ? (
+          <Button
+            title="Sign out"
+            color={colors.red}
+            disabled={busy}
+            onPress={() =>
+              run(async () => {
+                await apiRequest('/auth/logout', {
+                  method: 'POST',
+                  token: session.token,
+                });
+                refreshVersion.current++;
+                setSession(undefined);
+                setConnections(undefined);
+                const { GoogleSignin } = await import(
+                  '@react-native-google-signin/google-signin'
+                );
+                await GoogleSignin.signOut();
+              }, 'Could not complete sign-out.')
+            }
+          />
+        ) : (
+          <Text style={screenStyles.body}>
+            Account settings are available after sign-in.
+          </Text>
+        )}
+      </View>
+
+      <View style={screenStyles.panel}>
+        <Text accessibilityRole="header" style={screenStyles.subtitle}>
+          Support
+        </Text>
+        <Text style={screenStyles.body}>
+          If a channel is missing, complete authorization in your browser, then
+          tap Refresh channels.
+        </Text>
+      </View>
     </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { padding: 20, gap: 12 },
-  rate: {
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  heading: {
-    color: colors.text,
-    fontSize: 22,
-    fontWeight: '700',
-    marginTop: 12,
-  },
-  label: { color: colors.text, fontSize: 16 },
-  amount: { color: colors.red, fontSize: 16, fontWeight: '700' },
-  field: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: colors.inputBorder,
-    borderRadius: 8,
-    color: colors.text,
-  },
-});

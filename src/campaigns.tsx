@@ -11,10 +11,13 @@ import {
 export const coinsPerSubscriber = 10;
 export const subscriberOptions = [10, 25, 50, 100];
 
+export type CampaignStatus = 'active' | 'completed' | 'paused';
+
 export type Campaign = {
   videoId: string;
   subscriberGoal: number;
   claimed: boolean;
+  status?: CampaignStatus;
 };
 
 const storageKey = 'campaigns';
@@ -30,8 +33,13 @@ const CampaignContext = createContext<{
   campaigns: Campaign[];
   ready: boolean;
   storageError: boolean;
-  addCampaign: (videoId: string, subscriberGoal: number) => void;
+  addCampaign: (
+    videoId: string,
+    subscriberGoal: number,
+    startPaused: boolean,
+  ) => void;
   claimPoints: (videoId: string) => void;
+  setCampaignPaused: (videoId: string, paused: boolean) => void;
 } | null>(null);
 
 export function CampaignProvider({ children }: { children: ReactNode }) {
@@ -69,11 +77,23 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
     }
   }, [campaigns, ready]);
 
-  function addCampaign(videoId: string, subscriberGoal: number) {
+  function addCampaign(
+    videoId: string,
+    subscriberGoal: number,
+    startPaused: boolean,
+  ) {
     setCampaigns(current =>
       current.some(campaign => campaign.videoId === videoId)
         ? current
-        : [{ videoId, subscriberGoal, claimed: false }, ...current],
+        : [
+            {
+              videoId,
+              subscriberGoal,
+              claimed: false,
+              status: startPaused ? 'paused' : 'active',
+            },
+            ...current,
+          ],
     );
   }
 
@@ -87,9 +107,26 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
     );
   }
 
+  function setCampaignPaused(videoId: string, paused: boolean) {
+    setCampaigns(current =>
+      current.map(campaign =>
+        campaign.videoId === videoId && campaign.status !== 'completed'
+          ? { ...campaign, status: paused ? 'paused' : 'active' }
+          : campaign,
+      ),
+    );
+  }
+
   return (
     <CampaignContext.Provider
-      value={{ campaigns, ready, storageError, addCampaign, claimPoints }}
+      value={{
+        campaigns,
+        ready,
+        storageError,
+        addCampaign,
+        claimPoints,
+        setCampaignPaused,
+      }}
     >
       {children}
     </CampaignContext.Provider>

@@ -95,3 +95,26 @@ To learn more about React Native, take a look at the following resources:
 - [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
 - [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
 - [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+
+## SubBoostYT screens and account setup
+
+The app has Home, Campaigns, Create, Wallet, and Profile tabs. The discovery feed,
+campaigns, and wallet use on-device preview data. Campaign completion, shared
+discovery, checkout, and a server-backed points ledger require backend APIs.
+
+Profile uses the SubBoostYT API for Google sign-in and read-only YouTube channel
+linking. Set the API origin and public OAuth client IDs in
+`src/services/api.ts`. Use the same web client ID in the backend's
+`GOOGLE_SIGN_IN_CLIENT_IDS`. Keep the YouTube OAuth client secret on the
+backend.
+
+- Android needs an OAuth client registered for the application ID and its
+  signing certificate SHA-1. Rebuild with `yarn android` after configuration.
+- iOS needs an iOS OAuth client ID, its reversed URL scheme in the Xcode target,
+  and the native dependency installed with CocoaPods. Rebuild with `yarn ios`.
+- Use an HTTPS backend address reachable from the phone for YouTube linking.
+  Register the exact backend callback URL with Google. The default Android API
+  address targets the Android Studio emulator. Use a reachable HTTPS API
+  address for a physical phone.
+
+The current app session is held in memory and ends when the app restarts.

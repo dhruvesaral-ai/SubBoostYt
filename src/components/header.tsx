@@ -68,7 +68,7 @@ export default function Header({ points, title, onBack }: HeaderProps) {
               />
               <Path d="m12 8.5 2.5 3.5-2.5 3.5-2.5-3.5z" fill="#805500" />
             </Svg>
-            <Text style={styles.count}>{count} Coins</Text>
+            <Text style={styles.count}>{count} Points</Text>
           </View>
         </View>
       </View>
